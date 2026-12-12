@@ -189,6 +189,36 @@
       if (dialog && dialog.open) dialog.close();
       return;
     }
+    const dialogOpen = event.target.closest("[data-open-dialog]");
+    if (dialogOpen) {
+      const dialog = document.getElementById(dialogOpen.getAttribute("data-open-dialog"));
+      if (dialog && dialog.showModal) dialog.showModal();
+      return;
+    }
+    if (event.target.closest("[data-close-dialog]")) {
+      const dialog = event.target.closest("dialog");
+      if (dialog && dialog.open) dialog.close();
+      return;
+    }
+    if (event.target instanceof HTMLDialogElement && event.target.classList.contains("photo-modal") && event.target.open) {
+      if (event.target.id === "confirmar-accion") closeActionConfirm();
+      else event.target.close();
+      return;
+    }
+    if (event.target.id === "confirmar-accion-cancelar") {
+      closeActionConfirm();
+      return;
+    }
+    if (event.target.id === "confirmar-accion-aceptar") {
+      const form = confirmForm;
+      const button = confirmButton;
+      closeActionConfirm();
+      if (form && button) {
+        form.dataset.confirmed = "1";
+        form.requestSubmit(button);
+      }
+      return;
+    }
     const askOpen = event.target.closest(".chore-ask-open");
     if (askOpen) {
       const item = askOpen.closest(".chore-item, .recipe-item, .ask-wrap");
@@ -253,7 +283,212 @@
     toggle.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
   });
 
-  let confirming = false;
+  function updateDishTag(select) {
+    const pick = select.closest(".day-rail-pick");
+    const tag = pick && pick.querySelector(".tag");
+    if (!tag) return;
+    const option = select.selectedOptions[0];
+    const category = option && option.dataset.category;
+    if (!category) {
+      tag.textContent = "";
+      tag.hidden = true;
+      return;
+    }
+    const same = select.dataset.current && select.value === select.dataset.current;
+    const source = same ? select.dataset.source || "propuesto" : "elegido a mano";
+    tag.textContent = category + " · " + source;
+    tag.hidden = false;
+  }
+
+  function paintDishName(select) {
+    const rail = select.closest(".day-rail");
+    const option = select.selectedOptions[0];
+    if (!rail || !option) return;
+    const dish = rail.querySelector(".dish");
+    if (dish) dish.textContent = option.text;
+    updateDishTag(select);
+    const outside = rail.querySelector(".day-rail-hit .tag");
+    if (outside && option.dataset.category) outside.textContent = option.dataset.category;
+  }
+
+  function revertDishSelect(select) {
+    select.value = select.dataset.current || "";
+    paintDishName(select);
+  }
+
+  function planBadge() {
+    return document.querySelector(".status");
+  }
+
+  function markDraftOptimistic() {
+    const badge = planBadge();
+    if (!badge || badge.dataset.instantPrev) return;
+    if (!badge.classList.contains("status-approved")) return;
+    badge.dataset.instantPrev = badge.className + "\n" + badge.textContent;
+    badge.className = "status status-draft";
+    badge.textContent = "Borrador";
+  }
+
+  function revertPlanBadge() {
+    const badge = planBadge();
+    if (!badge || !badge.dataset.instantPrev) return;
+    const parts = badge.dataset.instantPrev.split("\n");
+    badge.className = parts[0];
+    badge.textContent = parts.slice(1).join("\n");
+    delete badge.dataset.instantPrev;
+  }
+
+  function commitPlanBadge(status) {
+    const badge = planBadge();
+    if (!badge) return;
+    delete badge.dataset.instantPrev;
+    if (status === "draft") {
+      badge.className = "status status-draft";
+      badge.textContent = "Borrador";
+    } else if (status === "approved") {
+      badge.className = "status status-approved";
+      badge.textContent = "Aprobado";
+    }
+  }
+
+  function showInstantError(form, text) {
+    const previous = form.parentElement && form.parentElement.querySelector(".instant-error");
+    if (previous) previous.remove();
+    const note = document.createElement("p");
+    note.className = "message message-error instant-error";
+    note.setAttribute("role", "alert");
+    note.textContent = text || "No se ha podido guardar.";
+    form.insertAdjacentElement("beforebegin", note);
+  }
+
+  function clearInstantError(form) {
+    const previous = form.parentElement && form.parentElement.querySelector(".instant-error");
+    if (previous) previous.remove();
+  }
+
+  function instantPost(url, body) {
+    return fetch(url, {
+      method: "POST",
+      body: body,
+      credentials: "same-origin",
+      headers: {
+        "X-CSRFToken": csrfToken(),
+        "X-Instant": "1",
+        Accept: "application/json",
+      },
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        return { ok: response.ok && data.ok === true, data: data };
+      });
+    });
+  }
+
+  function applyDishDay(day) {
+    const section = document.getElementById("receta-" + day.day);
+    if (!section) return;
+    const rail = section.closest(".day-rail");
+    const select = rail && rail.querySelector("select.dish-select");
+    if (select) {
+      select.value = String(day.recipe_id);
+      select.dataset.current = String(day.recipe_id);
+      select.dataset.source = day.source || "propuesto";
+      paintDishName(select);
+    }
+    const detail = section.querySelector(".day-detail");
+    if (detail && day.detail) detail.outerHTML = day.detail;
+  }
+
+  function submitChoreToggle(form) {
+    const box = form.querySelector('input[type="checkbox"][name="done"]');
+    const row = form.closest(".chore-item");
+    if (!box || !row) return;
+    const wantDone = box.checked;
+    row.classList.toggle("is-done", wantDone);
+    row.dataset.instant = String((Number(row.dataset.instant) || 0) + 1);
+    const seq = row.dataset.instant;
+    instantPost(form.action, new FormData(form)).then(function (result) {
+      if (row.dataset.instant !== seq) return;
+      if (result.ok && result.data.done === wantDone) return;
+      box.checked = !wantDone;
+      row.classList.toggle("is-done", !wantDone);
+    }).catch(function () {
+      if (row.dataset.instant !== seq) return;
+      box.checked = !wantDone;
+      row.classList.toggle("is-done", !wantDone);
+    });
+  }
+
+  function submitDish(form, submitter) {
+    const alternative = submitter && submitter.hasAttribute("formaction");
+    const url = alternative ? submitter.formAction : form.action;
+    const touched = [];
+    if (!alternative) {
+      document.querySelectorAll("form.day-rail-pick select.dish-select").forEach(function (select) {
+        if ((select.dataset.current || "") === select.value) return;
+        paintDishName(select);
+        touched.push(select);
+      });
+    }
+    markDraftOptimistic();
+    if (alternative) {
+      submitter.disabled = true;
+      submitter.classList.add("is-waiting");
+    }
+    document.body.dataset.dishInstant = String((Number(document.body.dataset.dishInstant) || 0) + 1);
+    const seq = document.body.dataset.dishInstant;
+    clearInstantError(form);
+    instantPost(url, new FormData(form)).then(function (result) {
+      if (document.body.dataset.dishInstant !== seq) return;
+      if (alternative) {
+        submitter.disabled = false;
+        submitter.classList.remove("is-waiting");
+      }
+      if (!result.ok) {
+        touched.forEach(revertDishSelect);
+        revertPlanBadge();
+        showInstantError(form, result.data.error);
+        return;
+      }
+      commitPlanBadge(result.data.status);
+      (result.data.days || []).forEach(applyDishDay);
+    }).catch(function () {
+      if (document.body.dataset.dishInstant !== seq) return;
+      if (alternative) {
+        submitter.disabled = false;
+        submitter.classList.remove("is-waiting");
+      }
+      touched.forEach(revertDishSelect);
+      revertPlanBadge();
+      showInstantError(form, "");
+    });
+  }
+
+  let confirmForm = null;
+  let confirmButton = null;
+
+  function closeActionConfirm() {
+    const dialog = document.getElementById("confirmar-accion");
+    if (dialog && dialog.open) dialog.close();
+    confirmForm = null;
+    confirmButton = null;
+  }
+
+  function openActionConfirm(message, button) {
+    const dialog = document.getElementById("confirmar-accion");
+    const title = document.getElementById("confirmar-accion-titulo");
+    const text = document.getElementById("confirmar-accion-texto");
+    const accept = document.getElementById("confirmar-accion-aceptar");
+    if (!dialog || !title || !text || !accept) return;
+    const visible = (button.textContent || "").replace(/\s+/g, " ").trim();
+    title.textContent = visible || "Borrar";
+    text.textContent = message;
+    accept.textContent = visible || "Borrar";
+    accept.className = "button button-danger";
+    confirmForm = button.form;
+    confirmButton = button;
+    dialog.showModal();
+  }
+
   document.addEventListener("submit", function (event) {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
@@ -287,6 +522,7 @@
       });
     }
     if (form.classList.contains("day-rail-pick")) {
+      form.querySelectorAll('input[name="tambien"]').forEach(function (input) { input.remove(); });
       document.querySelectorAll("form.day-rail-pick").forEach(function (other) {
         if (other === form) return;
         const select = other.querySelector("select.dish-select");
@@ -298,6 +534,18 @@
         input.value = select.dataset.day + "|" + select.value;
         form.appendChild(input);
       });
+    }
+    if (form.classList.contains("day-rail-pick")) {
+      event.preventDefault();
+      event.stopPropagation();
+      submitDish(form, button);
+      return;
+    }
+    if (form.classList.contains("chore-toggle")) {
+      event.preventDefault();
+      event.stopPropagation();
+      submitChoreToggle(form);
+      return;
     }
     if (form.closest("#shop-live")) {
       event.preventDefault();
@@ -319,19 +567,7 @@
     }
     event.preventDefault();
     event.stopPropagation();
-    if (confirming) return;
-    confirming = true;
-    let accepted = false;
-    try {
-      accepted = window.confirm(message);
-    } finally {
-      confirming = false;
-    }
-    if (!accepted) return;
-    form.dataset.confirmed = "1";
-    window.setTimeout(function () {
-      form.requestSubmit(button);
-    }, 0);
+    openActionConfirm(message, button);
   }, true);
 
   function showAiWait(form) {
@@ -406,20 +642,7 @@
   document.addEventListener("change", function (event) {
     const select = event.target;
     if (!(select instanceof HTMLSelectElement) || !select.classList.contains("dish-select")) return;
-    const pick = select.closest(".day-rail-pick");
-    const tag = pick && pick.querySelector(".tag");
-    if (!tag) return;
-    const option = select.selectedOptions[0];
-    const category = option && option.dataset.category;
-    if (!category) {
-      tag.textContent = "";
-      tag.hidden = true;
-      return;
-    }
-    const same = select.dataset.current && select.value === select.dataset.current;
-    const source = same ? select.dataset.source || "propuesto" : "elegido a mano";
-    tag.textContent = category + " · " + source;
-    tag.hidden = false;
+    updateDishTag(select);
   });
 
   document.addEventListener("htmx:afterRequest", releaseForm);

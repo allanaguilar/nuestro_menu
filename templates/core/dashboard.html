@@ -57,7 +57,7 @@
       <span class="day-chevron" aria-hidden="true">{% include "includes/icon.html" with name="chevron" %}</span>
     </button>
     <section id="receta-{{ item.date|date:'Y-m-d' }}" class="day-recipe" hidden>
-      <form class="day-rail-pick" method="post" action="{% url 'meal_plans:change' week_start=week_start|date:'Y-m-d' day=item.date|date:'Y-m-d' %}">
+      <form class="day-rail-pick" method="post" hx-boost="false" action="{% url 'meal_plans:change' week_start=week_start|date:'Y-m-d' day=item.date|date:'Y-m-d' %}">
         {% csrf_token %}
         <input type="hidden" name="next" value="{% url 'core:dashboard' %}">
         <div class="home-day-choice">
@@ -65,8 +65,7 @@
           {{ item.form.recipe }}
         </div>
       </form>
-      <p class="day-recipe-meta">{{ item.entry.recipe.meta_line }}</p>
-      {% include "includes/recipe_body.html" with recipe=item.entry.recipe offer_shopping=True %}
+      {% include "includes/day_detail.html" with recipe=item.entry.recipe %}
     </section>
     {% else %}
     <div class="day-rail-when">

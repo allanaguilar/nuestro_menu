@@ -68,6 +68,21 @@ class ChoreTests(TestCase):
         chore = Chore.objects.get(title="Hacer la comida")
         checked = self.client.post(f"/por-hacer/{chore.pk}/hecho/", {"done": "1"})
         self.assertRedirects(checked, "/por-hacer/")
+        instant = self.client.post(
+            f"/por-hacer/{chore.pk}/hecho/",
+            {"done": "0"},
+            HTTP_X_INSTANT="1",
+        )
+        self.assertEqual(instant.status_code, 200)
+        self.assertEqual(instant.json(), {"ok": True, "done": False})
+        chore.refresh_from_db()
+        self.assertIsNone(chore.done_on)
+        again = self.client.post(
+            f"/por-hacer/{chore.pk}/hecho/",
+            {"done": "1"},
+            HTTP_X_INSTANT="1",
+        )
+        self.assertEqual(again.json()["done"], True)
         done = self.client.get("/por-hacer/")
         self.assertContains(done, "is-done")
         blank = self.client.post("/por-hacer/", {"title": "  ", "cadence": "hoy"})
@@ -188,6 +203,12 @@ class ChoreTests(TestCase):
         self.assertEqual(response.status_code, 404)
         chore.refresh_from_db()
         self.assertIsNone(chore.done_on)
+        instant = self.client.post(
+            f"/por-hacer/{chore.pk}/hecho/",
+            {"done": "1"},
+            HTTP_X_INSTANT="1",
+        )
+        self.assertEqual(instant.status_code, 404)
         denied = self.client.post(f"/por-hacer/{chore.pk}/borrar/")
         self.assertEqual(denied.status_code, 404)
         self.assertTrue(Chore.objects.filter(pk=chore.pk).exists())

@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
 
 from django.contrib import messages
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views import View
@@ -43,7 +44,7 @@ def _parse_week(value):
 
 
 def save_companion_days(request, household, week_start, skip_day):
-    saved = 0
+    saved = []
     for raw in request.POST.getlist("tambien"):
         if "|" not in raw:
             continue
@@ -58,8 +59,48 @@ def save_companion_days(request, household, week_start, skip_day):
         if recipe is None:
             continue
         change_entry(household, week_start, day_date, recipe)
-        saved += 1
+        saved.append((day_date, recipe))
     return saved
+
+
+def _wants_instant(request):
+    return request.headers.get("X-Instant") == "1"
+
+
+def _day_payload(request, day, recipe, source):
+    home = request.POST.get("next") == reverse("core:dashboard")
+    prefs = preference_map(request.user, [recipe.pk])
+    html = render_to_string(
+        "includes/day_detail.html",
+        {
+            "recipe": recipe,
+            "show_title": not home,
+            "show_actions": not home,
+            "favorite_ids": {
+                recipe_id for recipe_id, pref in prefs.items() if pref.is_favorite
+            },
+        },
+        request=request,
+    )
+    return {
+        "day": day.isoformat(),
+        "recipe_id": str(recipe.pk),
+        "name": recipe.name,
+        "category": recipe.get_category_display(),
+        "source": source,
+        "detail": html,
+    }
+
+
+def _instant_menu(request, week_start, days):
+    plan = get_plan_for_week(request.household, week_start)
+    return JsonResponse(
+        {
+            "ok": True,
+            "status": plan.status if plan else "draft",
+            "days": days,
+        }
+    )
 
 
 class WeeklyMenuView(HouseholdRequiredMixin, TemplateView):
@@ -153,16 +194,30 @@ class ChangeDishView(HouseholdRequiredMixin, View):
             raise Http404("Día no válido.") from exc
         form = ChangeDishForm(request.POST, household=request.household)
         if not form.is_valid():
+            if _wants_instant(request):
+                return JsonResponse({"ok": False, "error": "Elige un plato válido."}, status=400)
             messages.error(request, "Elige un plato válido.")
             return _return_to(request, start)
         try:
-            change_entry(request.household, start, day_date, form.cleaned_data["recipe"])
+            recipe = form.cleaned_data["recipe"]
+            change_entry(request.household, start, day_date, recipe)
             others = save_companion_days(request, request.household, start, day_date)
+            if _wants_instant(request):
+                days = [
+                    _day_payload(request, day_date, recipe, "elegido a mano"),
+                    *[
+                        _day_payload(request, day, other, "elegido a mano")
+                        for day, other in others
+                    ],
+                ]
+                return _instant_menu(request, start, days)
             if others:
                 messages.success(request, "Platos actualizados.")
             else:
                 messages.success(request, "Plato actualizado.")
         except PlanningError as exc:
+            if _wants_instant(request):
+                return JsonResponse({"ok": False, "error": str(exc)}, status=400)
             messages.error(request, str(exc))
         return _return_to(request, start)
 
@@ -175,7 +230,7 @@ class AlternativeDishView(HouseholdRequiredMixin, View):
         except ValueError as exc:
             raise Http404("Día no válido.") from exc
         try:
-            save_companion_days(request, request.household, start, day_date)
+            others = save_companion_days(request, request.household, start, day_date)
             alternative = suggest_alternative(request.household, start, day_date)
             change_entry(
                 request.household,
@@ -184,8 +239,19 @@ class AlternativeDishView(HouseholdRequiredMixin, View):
                 alternative,
                 source=MealPlanEntry.Source.ALGORITHM,
             )
+            if _wants_instant(request):
+                days = [
+                    *[
+                        _day_payload(request, day, other, "elegido a mano")
+                        for day, other in others
+                    ],
+                    _day_payload(request, day_date, alternative, "propuesto"),
+                ]
+                return _instant_menu(request, start, days)
             messages.success(request, f"Alternativa: {alternative.name}.")
         except PlanningError as exc:
+            if _wants_instant(request):
+                return JsonResponse({"ok": False, "error": str(exc)}, status=400)
             messages.error(request, str(exc))
         return redirect("meal_plans:week", week_start=start.isoformat())
 

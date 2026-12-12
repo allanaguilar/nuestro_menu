@@ -1,5 +1,5 @@
 <li class="chore-item{% if item.is_done %} is-done{% endif %}">
-  <form method="post" action="{% url 'chores:toggle' item.pk %}">
+  <form class="chore-toggle" method="post" action="{% url 'chores:toggle' item.pk %}" hx-boost="false">
     {% csrf_token %}
     <div class="chore-body">
       <label class="check">

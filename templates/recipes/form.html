@@ -15,7 +15,7 @@
     <p role="status">Procesando la receta…</p>
   </div>
   {% endif %}
-  <form method="post" action="{{ form_action }}" novalidate>
+  <form id="receta-form" method="post" action="{{ form_action }}" novalidate>
     {% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form %}
@@ -43,34 +43,53 @@
         {{ field.errors }}
       {% endif %}
     {% endfor %}
-    <button class="button" type="submit">Guardar</button>
-    <a class="button button-secondary" href="{% url 'recipes:list' %}">Cancelar</a>
   </form>
-  {% if recipe %}
-  <div class="recipe-more">
+  <div class="recipe-actions">
+    <button class="icon-btn recipe-save" form="receta-form" type="submit" aria-label="Guardar" title="Guardar">
+      {% include "includes/icon.html" with name="check" %}
+      <span class="sr-only">Guardar</span>
+    </button>
+    <a class="icon-btn" href="{% url 'recipes:list' %}" aria-label="Cancelar" title="Cancelar">
+      {% include "includes/icon.html" with name="x" %}
+      <span class="sr-only">Cancelar</span>
+    </a>
+    {% if recipe %}
     <p class="sr-only" id="recipe-share-status" aria-live="polite"></p>
-    <button type="button" class="button button-secondary recipe-share" data-title="{{ recipe.name }}" data-text="{{ recipe.share_text }}" aria-label="Compartir {{ recipe.name }}">
-      {% include "includes/icon.html" with name="share" %} Compartir
+    <button type="button" class="icon-btn recipe-share" data-title="{{ recipe.name }}" data-text="{{ recipe.share_text }}" aria-label="Compartir {{ recipe.name }}" title="Compartir">
+      {% include "includes/icon.html" with name="share" %}
+      <span class="sr-only">Compartir</span>
     </button>
     <form method="post" action="{% url 'recipes:archive' recipe.pk %}">
       {% csrf_token %}
-      <button class="button button-ghost" type="submit">{% if recipe.is_active %}Archivar{% else %}Reactivar{% endif %}</button>
+      <button class="icon-btn" type="submit" aria-label="{% if recipe.is_active %}Archivar{% else %}Reactivar{% endif %}" title="{% if recipe.is_active %}Archivar{% else %}Reactivar{% endif %}">
+        {% if recipe.is_active %}
+          {% include "includes/icon.html" with name="archive" %}
+          <span class="sr-only">Archivar</span>
+        {% else %}
+          {% include "includes/icon.html" with name="restore" %}
+          <span class="sr-only">Reactivar</span>
+        {% endif %}
+      </button>
     </form>
     {% if not recipe.is_active %}
-    <div class="ask-wrap">
-      <button type="button" class="button button-ghost chore-ask-open" aria-expanded="false" aria-controls="borrar-{{ recipe.pk }}" aria-label="Borrar {{ recipe.name }}">Borrar</button>
-      <div class="chore-ask" id="borrar-{{ recipe.pk }}" hidden>
+    <button type="button" class="icon-btn recipe-danger" data-open-dialog="borrar-{{ recipe.pk }}" aria-haspopup="dialog" aria-label="Borrar {{ recipe.name }}" title="Borrar">
+      {% include "includes/icon.html" with name="trash" %}
+      <span class="sr-only">Borrar</span>
+    </button>
+    <dialog class="photo-modal" id="borrar-{{ recipe.pk }}" aria-labelledby="borrar-titulo-{{ recipe.pk }}">
+      <div class="photo-modal-card">
+        <h2 id="borrar-titulo-{{ recipe.pk }}">Borrar la receta</h2>
         <p>¿Deseas borrar «{{ recipe.name }}»?</p>
-        <form method="post" action="{% url 'recipes:delete' recipe.pk %}">
+        <form class="photo-modal-actions" method="post" action="{% url 'recipes:delete' recipe.pk %}">
           {% csrf_token %}
           <input type="hidden" name="next" value="{% url 'recipes:list' %}?archivo=1">
-          <button class="button" type="submit">Borrar</button>
-          <button type="button" class="button button-ghost chore-ask-cancel">Cancelar</button>
+          <button type="button" class="button button-ghost" data-close-dialog>Cancelar</button>
+          <button class="button button-danger" type="submit">Borrar</button>
         </form>
       </div>
-    </div>
+    </dialog>
+    {% endif %}
     {% endif %}
   </div>
-  {% endif %}
 </section>
 {% endblock %}

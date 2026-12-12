@@ -1,0 +1,8 @@
+<div class="day-detail">
+  {% if show_title %}<h3>{{ recipe.name }}</h3>{% endif %}
+  <p class="day-recipe-meta">{{ recipe.meta_line }}</p>
+  {% include "includes/recipe_body.html" with recipe=recipe offer_shopping=True %}
+  {% if show_actions %}
+  {% include "includes/day_recipe_actions.html" with recipe=recipe %}
+  {% endif %}
+</div>

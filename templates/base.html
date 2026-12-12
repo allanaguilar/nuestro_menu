@@ -5,6 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#12875a">
+    <meta name="htmx-config" content='{"globalViewTransitions":true}'>
     <meta name="description" content="Organiza los almuerzos semanales de casa.">
     <title>{% block title %}Nuestro Menú{% endblock %}</title>
     <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
@@ -13,7 +14,7 @@
     <link rel="stylesheet" href="{% static 'vendor/fontawesome/css/fontawesome.min.css' %}">
     <link rel="stylesheet" href="{% static 'vendor/fontawesome/css/solid.min.css' %}">
     <link rel="stylesheet" href="{% static 'vendor/fontawesome/css/regular.min.css' %}">
-    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=82">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=86">
   </head>
   {% with ns=request.resolver_match.namespace un=request.resolver_match.url_name %}
   <body hx-boost="true"{% if user.is_authenticated and request.household %} data-home="{{ request.household.id }}"{% endif %}>
@@ -75,6 +76,16 @@
     {% if user.is_authenticated and current_household %}
     {% include "includes/house_chat.html" %}
     {% endif %}
+    <dialog class="photo-modal" id="confirmar-accion" aria-labelledby="confirmar-accion-titulo">
+      <div class="photo-modal-card">
+        <h2 id="confirmar-accion-titulo">Confirmar</h2>
+        <p id="confirmar-accion-texto"></p>
+        <div class="photo-modal-actions">
+          <button type="button" class="button button-ghost" id="confirmar-accion-cancelar">Cancelar</button>
+          <button type="button" class="button button-danger" id="confirmar-accion-aceptar">Borrar</button>
+        </div>
+      </div>
+    </dialog>
     {% if user.is_authenticated %}
     <nav class="tabbar" aria-label="Accesos">
       {% with ns=request.resolver_match.namespace name=request.resolver_match.url_name %}
@@ -87,7 +98,7 @@
     </nav>
     {% endif %}
     <script src="{% static 'js/htmx.min.js' %}" defer></script>
-    <script src="{% static 'js/app.js' %}?v=55" defer></script>
+    <script src="{% static 'js/app.js' %}?v=58" defer></script>
   </body>
   {% endwith %}
 </html>

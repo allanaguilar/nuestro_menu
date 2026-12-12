@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.models import User
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views import View
@@ -77,7 +77,10 @@ class UpdateChoreView(HouseholdRequiredMixin, View):
 class ToggleChoreView(HouseholdRequiredMixin, View):
     def post(self, request, pk):
         chore = get_owned_or_404(Chore.objects.filter(household=request.household), pk=pk)
-        set_chore_done(chore, timezone.localdate(), request.POST.get("done") == "1")
+        done = request.POST.get("done") == "1"
+        set_chore_done(chore, timezone.localdate(), done)
+        if request.headers.get("X-Instant") == "1":
+            return JsonResponse({"ok": True, "done": done})
         return redirect("chores:list")
 
 

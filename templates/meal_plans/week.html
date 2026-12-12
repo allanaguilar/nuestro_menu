@@ -20,18 +20,7 @@
 
 <div class="toolbar action-row">
   {% if plan and plan.status == 'approved' %}
-  <div class="ask-wrap">
-    <button type="button" class="button chore-ask-open" aria-expanded="false" aria-controls="confirmar-regenerar">Regenerar</button>
-    <div class="chore-ask" id="confirmar-regenerar" hidden>
-      <p>El menú aprobado se sustituirá por un borrador. ¿Continuar?</p>
-      <form method="post" action="{% url 'meal_plans:generate' week_start=week_start|date:'Y-m-d' %}">
-        {% csrf_token %}
-        <input type="hidden" name="confirm_replace" value="1">
-        <button class="button" type="submit">Regenerar</button>
-        <button type="button" class="button button-ghost chore-ask-cancel">Cancelar</button>
-      </form>
-    </div>
-  </div>
+  <button type="button" class="button" data-open-dialog="confirmar-regenerar" aria-haspopup="dialog">Regenerar</button>
   {% else %}
   <form method="post" action="{% url 'meal_plans:generate' week_start=week_start|date:'Y-m-d' %}">
     {% csrf_token %}
@@ -39,19 +28,36 @@
   </form>
   {% endif %}
   {% if plan and plan.entries.count == 7 and plan.status != 'approved' %}
-  <div class="ask-wrap">
-    <button type="button" class="button button-accent chore-ask-open" aria-expanded="false" aria-controls="confirmar-aprobar">Aprobar</button>
-    <div class="chore-ask" id="confirmar-aprobar" hidden>
-      <p>¿Aprobar este menú para el historial?</p>
-      <form method="post" action="{% url 'meal_plans:approve' week_start=week_start|date:'Y-m-d' %}">
-        {% csrf_token %}
-        <button class="button button-accent" type="submit">Aprobar</button>
-        <button type="button" class="button button-ghost chore-ask-cancel">Cancelar</button>
-      </form>
-    </div>
-  </div>
+  <button type="button" class="button button-accent" data-open-dialog="confirmar-aprobar" aria-haspopup="dialog">Aprobar</button>
   {% endif %}
 </div>
+{% if plan and plan.status == 'approved' %}
+<dialog class="photo-modal" id="confirmar-regenerar" aria-labelledby="confirmar-regenerar-titulo">
+  <div class="photo-modal-card">
+    <h2 id="confirmar-regenerar-titulo">Regenerar el menú</h2>
+    <p>El menú aprobado se sustituirá por un borrador. ¿Continuar?</p>
+    <form class="photo-modal-actions" method="post" action="{% url 'meal_plans:generate' week_start=week_start|date:'Y-m-d' %}">
+      {% csrf_token %}
+      <input type="hidden" name="confirm_replace" value="1">
+      <button type="button" class="button button-ghost" data-close-dialog>Cancelar</button>
+      <button class="button" type="submit">Regenerar</button>
+    </form>
+  </div>
+</dialog>
+{% endif %}
+{% if plan and plan.entries.count == 7 and plan.status != 'approved' %}
+<dialog class="photo-modal" id="confirmar-aprobar" aria-labelledby="confirmar-aprobar-titulo">
+  <div class="photo-modal-card">
+    <h2 id="confirmar-aprobar-titulo">Aprobar el menú</h2>
+    <p>¿Aprobar este menú para el historial?</p>
+    <form class="photo-modal-actions" method="post" action="{% url 'meal_plans:approve' week_start=week_start|date:'Y-m-d' %}">
+      {% csrf_token %}
+      <button type="button" class="button button-ghost" data-close-dialog>Cancelar</button>
+      <button class="button button-accent" type="submit">Aprobar</button>
+    </form>
+  </div>
+</dialog>
+{% endif %}
 
 {% if recipe_count < 7 %}
 <p class="notice">Hay {{ recipe_count }} recetas activas. El generador necesita siete distintas.</p>
@@ -74,7 +80,7 @@
     </div>
     <div class="day-rail-body">
       {% if plan %}
-      <form class="day-rail-pick" method="post" action="{% url 'meal_plans:change' week_start=week_start|date:'Y-m-d' day=item.date|date:'Y-m-d' %}">
+      <form class="day-rail-pick" method="post" hx-boost="false" action="{% url 'meal_plans:change' week_start=week_start|date:'Y-m-d' day=item.date|date:'Y-m-d' %}">
         {% csrf_token %}
         <label class="sr-only" for="id_recipe_{{ item.date|date:'Y-m-d' }}">Plato del {{ item.label }}</label>
         {{ item.form.recipe }}
@@ -92,10 +98,7 @@
     </div>
     {% if item.entry %}
     <section id="receta-{{ item.date|date:'Y-m-d' }}" class="day-recipe" hidden>
-        <h3>{{ item.entry.recipe.name }}</h3>
-        <p class="day-recipe-meta">{{ item.entry.recipe.meta_line }}</p>
-        {% include "includes/recipe_body.html" with recipe=item.entry.recipe offer_shopping=True %}
-        {% include "includes/day_recipe_actions.html" with recipe=item.entry.recipe %}
+        {% include "includes/day_detail.html" with recipe=item.entry.recipe show_title=True show_actions=True %}
     </section>
     {% endif %}
   </article>

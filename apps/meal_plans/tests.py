@@ -224,6 +224,9 @@ class MealPlanTests(TestCase):
         plan = generate_week_menu(self.household, self.week, self.allan, seed=1)
         entry = plan.entries.select_related("recipe").order_by("day").first()
         response = self.client.get(f"/menu/{self.week.isoformat()}/")
+        self.assertContains(response, 'id="confirmar-aprobar"')
+        self.assertContains(response, "<dialog")
+        self.assertNotContains(response, 'id="confirmar-aprobar" hidden')
         self.assertContains(response, 'class="day-rail-pick"')
         self.assertContains(response, f'data-category="{entry.recipe.get_category_display()}"')
         self.assertContains(response, " · propuesto")
@@ -272,3 +275,61 @@ class MealPlanTests(TestCase):
         self.assertRedirects(changed, "/inicio/")
         entry.refresh_from_db()
         self.assertEqual(entry.recipe_id, other.pk)
+
+    def test_instant_change_returns_the_day_and_drops_approval(self):
+        self.client.login(username="allan", password="clave-segura-1")
+        plan = generate_week_menu(self.household, self.week, self.allan, seed=1)
+        approve_plan(self.household, self.week)
+        entry = plan.entries.select_related("recipe").order_by("day").first()
+        other = (
+            Recipe.objects.filter(household=self.household, is_active=True, is_meal=True)
+            .exclude(pk=entry.recipe_id)
+            .first()
+        )
+        other.ingredients = "200 g de arroz"
+        other.save(update_fields=["ingredients"])
+        response = self.client.post(
+            f"/menu/{self.week.isoformat()}/dia/{entry.day.isoformat()}/cambiar/",
+            {"recipe": str(other.pk)},
+            HTTP_X_INSTANT="1",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["status"], "draft")
+        self.assertEqual(payload["days"][0]["recipe_id"], str(other.pk))
+        self.assertEqual(payload["days"][0]["source"], "elegido a mano")
+        self.assertIn("200 g de arroz", payload["days"][0]["detail"])
+        self.assertIn("<h3>", payload["days"][0]["detail"])
+        plan.refresh_from_db()
+        self.assertEqual(plan.status, MealPlan.Status.DRAFT)
+        entry.refresh_from_db()
+        self.assertEqual(entry.recipe_id, other.pk)
+        home = self.client.post(
+            f"/menu/{self.week.isoformat()}/dia/{entry.day.isoformat()}/cambiar/",
+            {"recipe": str(entry.recipe_id), "next": "/inicio/"},
+            HTTP_X_INSTANT="1",
+        )
+        self.assertNotIn("<h3>", home.json()["days"][0]["detail"])
+        invalid = self.client.post(
+            f"/menu/{self.week.isoformat()}/dia/{entry.day.isoformat()}/cambiar/",
+            {"recipe": "no-es-un-plato"},
+            HTTP_X_INSTANT="1",
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertFalse(invalid.json()["ok"])
+        self.assertEqual(invalid.json()["error"], "Elige un plato válido.")
+
+    def test_instant_alternative_names_the_new_dish(self):
+        self.client.login(username="allan", password="clave-segura-1")
+        generate_week_menu(self.household, self.week, self.allan, seed=1)
+        response = self.client.post(
+            f"/menu/{self.week.isoformat()}/dia/{self.week.isoformat()}/alternativa/",
+            HTTP_X_INSTANT="1",
+        )
+        self.assertEqual(response.status_code, 200)
+        day = response.json()["days"][-1]
+        entry = MealPlanEntry.objects.get(meal_plan__household=self.household, day=self.week)
+        self.assertEqual(day["recipe_id"], str(entry.recipe_id))
+        self.assertEqual(day["source"], "propuesto")
+        self.assertIn(entry.recipe.name, day["detail"])
