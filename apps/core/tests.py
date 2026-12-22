@@ -66,7 +66,7 @@ class LoginRedirectTests(TestCase):
             follow=True,
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Esta semana")
+        self.assertContains(response, "Semana del")
         self.assertContains(response, "Sin plato hoy")
         self.assertLess(len(response.redirect_chain), 4)
 
@@ -84,12 +84,22 @@ class LoginRedirectTests(TestCase):
         self.assertContains(dashboard, 'class="tabbar"')
         self.assertContains(dashboard, 'href="/inicio/" data-title="Inicio" aria-current="page"')
         self.assertContains(dashboard, 'href="/por-hacer/" data-title="Por hacer"')
-        self.assertNotContains(dashboard, 'data-title="Recetario"')
+        self.assertContains(dashboard, 'data-title="Recetario"')
+        self.assertContains(dashboard, 'href="/recetas/"')
         self.assertContains(dashboard, 'aria-controls="menu-cuenta"')
         self.assertContains(dashboard, "Historial</a>")
         self.assertContains(dashboard, "Resumen</a>")
         self.assertContains(dashboard, "fa-chart-column")
-        self.assertContains(dashboard, "Recetario</a>")
+        self.assertNotContains(dashboard, "Comidas")
+        self.assertNotContains(dashboard, "Abrir el menú")
+        account = dashboard.content.decode().split('id="menu-cuenta"', 1)[1].split("</div>", 1)[0]
+        self.assertNotIn("Recetario", account)
+        menu = self.client.get("/menu/")
+        self.assertRedirects(menu, "/inicio/")
+        recipes = self.client.get("/recetas/")
+        self.assertContains(recipes, 'data-title="Recetario" aria-current="page"')
+        recipes_account = recipes.content.decode().split('id="menu-cuenta"', 1)[1].split("</div>", 1)[0]
+        self.assertNotIn("Recetario", recipes_account)
         self.assertNotContains(dashboard, ">Más<")
 
 

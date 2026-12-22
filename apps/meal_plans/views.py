@@ -1,16 +1,15 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.contrib import messages
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
-from django.urls import reverse
 from django.utils import timezone
 from django.views import View
-from django.views.generic import TemplateView
 
 from apps.core.mixins import HouseholdRequiredMixin
-from apps.core.week import monday_of, weekday_label, weekday_short, week_dates
+from apps.core.views import home_for_week
+from apps.core.week import monday_of
 from apps.meal_plans.forms import ChangeDishForm
 from apps.meal_plans.models import MealPlanEntry
 from apps.meal_plans.selectors import get_plan_for_week, list_history
@@ -30,9 +29,7 @@ from apps.recipes.models import Recipe
 
 
 def _return_to(request, week_start):
-    if request.POST.get("next") == reverse("core:dashboard"):
-        return redirect("core:dashboard")
-    return redirect("meal_plans:week", week_start=week_start.isoformat())
+    return redirect(home_for_week(week_start))
 
 
 def _parse_week(value):
@@ -68,14 +65,13 @@ def _wants_instant(request):
 
 
 def _day_payload(request, day, recipe, source):
-    home = request.POST.get("next") == reverse("core:dashboard")
     prefs = preference_map(request.user, [recipe.pk])
     html = render_to_string(
         "includes/day_detail.html",
         {
             "recipe": recipe,
-            "show_title": not home,
-            "show_actions": not home,
+            "show_title": True,
+            "show_actions": True,
             "favorite_ids": {
                 recipe_id for recipe_id, pref in prefs.items() if pref.is_favorite
             },
@@ -103,70 +99,10 @@ def _instant_menu(request, week_start, days):
     )
 
 
-class WeeklyMenuView(HouseholdRequiredMixin, TemplateView):
-    template_name = "meal_plans/week.html"
-
-    def get_week_start(self):
-        raw = self.kwargs.get("week_start")
-        if raw:
-            return _parse_week(raw)
-        return monday_of(timezone.localdate())
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        week_start = self.get_week_start()
-        today = timezone.localdate()
-        plan = get_plan_for_week(self.request.household, week_start)
-        entry_map = {}
-        if plan:
-            entry_map = {item.day: item for item in plan.entries.select_related("recipe")}
-        days = []
-        for day in week_dates(week_start):
-            entry = entry_map.get(day)
-            form = ChangeDishForm(
-                household=self.request.household,
-                current=entry.recipe_id if entry else None,
-                auto_id=f"id_%s_{day.isoformat()}",
-            )
-            form.fields["recipe"].widget.attrs["data-day"] = day.isoformat()
-            if entry:
-                source = (
-                    "elegido a mano"
-                    if entry.selection_source == MealPlanEntry.Source.MANUAL
-                    else "propuesto"
-                )
-                form.fields["recipe"].widget.attrs["data-current"] = str(entry.recipe_id)
-                form.fields["recipe"].widget.attrs["data-source"] = source
-            days.append(
-                {
-                    "date": day,
-                    "label": weekday_label(day),
-                    "short": weekday_short(day),
-                    "is_today": day == today,
-                    "entry": entry,
-                    "form": form,
-                }
-            )
-        recipe_ids = [entry.recipe_id for entry in entry_map.values()]
-        prefs = preference_map(self.request.user, recipe_ids)
-        context.update(
-            {
-                "week_start": week_start,
-                "week_end": week_start + timedelta(days=6),
-                "prev_week": week_start - timedelta(days=7),
-                "next_week": week_start + timedelta(days=7),
-                "current_week": monday_of(timezone.localdate()),
-                "plan": plan,
-                "days": days,
-                "favorite_ids": {
-                    recipe_id for recipe_id, pref in prefs.items() if pref.is_favorite
-                },
-                "recipe_count": Recipe.objects.filter(
-                    household=self.request.household, is_active=True
-                ).count(),
-            }
-        )
-        return context
+class WeeklyMenuView(HouseholdRequiredMixin, View):
+    def get(self, request, week_start=None):
+        start = _parse_week(week_start) if week_start else monday_of(timezone.localdate())
+        return redirect(home_for_week(start))
 
 
 class GenerateMenuView(HouseholdRequiredMixin, View):
@@ -182,7 +118,7 @@ class GenerateMenuView(HouseholdRequiredMixin, View):
             messages.error(request, str(exc))
         except InsufficientRecipesError as exc:
             messages.error(request, str(exc))
-        return redirect("meal_plans:week", week_start=start.isoformat())
+        return redirect(home_for_week(start))
 
 
 class ChangeDishView(HouseholdRequiredMixin, View):
@@ -253,7 +189,7 @@ class AlternativeDishView(HouseholdRequiredMixin, View):
             if _wants_instant(request):
                 return JsonResponse({"ok": False, "error": str(exc)}, status=400)
             messages.error(request, str(exc))
-        return redirect("meal_plans:week", week_start=start.isoformat())
+        return redirect(home_for_week(start))
 
 
 class ApproveMenuView(HouseholdRequiredMixin, View):
@@ -264,7 +200,7 @@ class ApproveMenuView(HouseholdRequiredMixin, View):
             messages.success(request, "Menú aprobado. Quedará en el historial.")
         except PlanningError as exc:
             messages.error(request, str(exc))
-        return redirect("meal_plans:week", week_start=start.isoformat())
+        return redirect(home_for_week(start))
 
 
 class HistoryView(HouseholdRequiredMixin, View):

@@ -3,7 +3,7 @@ from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views import View
-from django.views.generic import CreateView, FormView, ListView, UpdateView
+from django.views.generic import CreateView, DetailView, FormView, ListView, UpdateView
 
 from apps.core.mixins import HouseholdRequiredMixin, get_owned_or_404
 from apps.preferences.selectors import preference_map
@@ -43,6 +43,29 @@ class RecipeListView(HouseholdRequiredMixin, ListView):
         context["favorite_ids"] = {
             recipe_id for recipe_id, pref in prefs.items() if pref.is_favorite
         }
+        return context
+
+
+def _recipe_back_url(request):
+    nxt = request.GET.get("next") or ""
+    if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:
+        return nxt
+    return reverse("core:dashboard")
+
+
+class RecipeDetailView(HouseholdRequiredMixin, DetailView):
+    template_name = "recipes/detail.html"
+    context_object_name = "recipe"
+
+    def get_queryset(self):
+        return recipes_for_household(self.request.household)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        prefs = preference_map(self.request.user, [self.object.pk])
+        pref = prefs.get(self.object.pk)
+        context["favorite_ids"] = {self.object.pk} if pref and pref.is_favorite else set()
+        context["back_url"] = _recipe_back_url(self.request)
         return context
 
 

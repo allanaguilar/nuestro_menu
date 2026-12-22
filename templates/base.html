@@ -14,17 +14,20 @@
     <link rel="stylesheet" href="{% static 'vendor/fontawesome/css/fontawesome.min.css' %}">
     <link rel="stylesheet" href="{% static 'vendor/fontawesome/css/solid.min.css' %}">
     <link rel="stylesheet" href="{% static 'vendor/fontawesome/css/regular.min.css' %}">
-    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=86">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=92">
   </head>
   {% with ns=request.resolver_match.namespace un=request.resolver_match.url_name %}
   <body hx-boost="true"{% if user.is_authenticated and request.household %} data-home="{{ request.household.id }}"{% endif %}>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <header class="site-header">
       <div class="wrap header-inner">
+        {% if user.is_authenticated and ns == "recipes" and un == "detail" %}
+        <a class="header-back" href="{{ back_url }}">Volver</a>
+        {% endif %}
         <a class="brand" href="{% url 'core:dashboard' %}">
           <span class="brand-name">Nuestro Menú</span>
           {% if user.is_authenticated %}
-          <span class="brand-section">{% if ns == "shopping" %}Lista de compra{% elif ns == "chores" %}Por hacer{% elif ns == "meal_plans" and un == "history" %}Historial de menús{% elif ns == "meal_plans" %}Menú semanal{% elif ns == "baby" and un == "foods" %}Alimentos del bebé{% elif ns == "baby" and un == "edit" %}Editar alimento{% elif ns == "baby" %}Bebé{% elif ns == "recipes" and un == "import" %}Importar recetas{% elif ns == "recipes" and un == "create" %}Nueva receta{% elif ns == "recipes" and un == "update" %}Editar receta{% elif ns == "recipes" %}Recetario{% elif ns == "preferences" %}Preferencias{% elif ns == "households" %}Ajustes del hogar{% elif ns == "core" and un == "summary" %}Resumen{% elif un == "install" %}Instalar Nuestro Menú{% else %}Inicio{% endif %}</span>
+          <span class="brand-section">{% if ns == "shopping" %}Lista de compra{% elif ns == "chores" %}Por hacer{% elif ns == "meal_plans" and un == "history" %}Historial de menús{% elif ns == "meal_plans" %}Menú semanal{% elif ns == "baby" and un == "foods" %}Alimentos del bebé{% elif ns == "baby" and un == "edit" %}Editar alimento{% elif ns == "baby" %}Bebé{% elif ns == "recipes" and un == "import" %}Importar recetas{% elif ns == "recipes" and un == "create" %}Nueva receta{% elif ns == "recipes" and un == "update" %}Editar receta{% elif ns == "recipes" and un == "detail" %}{{ recipe.name }}{% elif ns == "recipes" %}Recetario{% elif ns == "preferences" %}Preferencias{% elif ns == "households" %}Ajustes del hogar{% elif ns == "core" and un == "summary" %}Resumen{% elif un == "install" %}Instalar Nuestro Menú{% else %}Inicio{% endif %}</span>
           {% endif %}
         </a>
         {% if user.is_authenticated %}
@@ -34,7 +37,7 @@
           </button>
           <nav id="menu-principal" class="nav" aria-label="Principal">
             <a href="{% url 'core:dashboard' %}">{% include "includes/icon.html" with name="home" %}Inicio</a>
-            <a href="{% url 'meal_plans:current' %}">{% include "includes/icon.html" with name="calendar" %}Menú semanal</a>
+            <a href="{% url 'recipes:list' %}">{% include "includes/icon.html" with name="book" %}Recetario</a>
             {% if show_baby_menu %}<a href="{% url 'baby:current' %}">{% include "includes/icon.html" with name="baby" %}Bebé</a>{% endif %}
             <a href="{% url 'shopping:list' %}">{% include "includes/icon.html" with name="cart" %}Lista de compra</a>
             <a href="{% url 'chores:list' %}">{% include "includes/icon.html" with name="tasks" %}Por hacer</a>
@@ -49,7 +52,6 @@
               <a href="{% url 'preferences:list' %}"{% if ns == "preferences" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="sliders" %}Preferencias</a>
               <a href="{% url 'meal_plans:history' %}"{% if ns == "meal_plans" and un == "history" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="clock" %}Historial</a>
               <a href="{% url 'core:summary' %}"{% if ns == "core" and un == "summary" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="chart" %}Resumen</a>
-              <a href="{% url 'recipes:list' %}"{% if ns == "recipes" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="book" %}Recetario</a>
               <a href="{% url 'households:settings' %}"{% if ns == "households" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="household" %}Hogar</a>
               <a href="{% url 'core:install' %}"{% if un == "install" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="download" %}Instalar</a>
               <form class="nav-logout" method="post" action="{% url 'logout' %}" hx-boost="false">
@@ -90,7 +92,7 @@
     <nav class="tabbar" aria-label="Accesos">
       {% with ns=request.resolver_match.namespace name=request.resolver_match.url_name %}
       <a href="{% url 'core:dashboard' %}" data-title="Inicio"{% if ns == "core" and name == "dashboard" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="home" %}<span>Inicio</span></a>
-      <a href="{% url 'meal_plans:current' %}" data-title="Menú semanal"{% if ns == "meal_plans" and name != "history" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="calendar" %}<span>Comidas</span></a>
+      <a href="{% url 'recipes:list' %}" data-title="Recetario"{% if ns == "recipes" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="book" %}<span>Recetario</span></a>
       <a href="{% url 'shopping:list' %}" data-title="Lista de compra"{% if ns == "shopping" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="cart" %}<span>Compra</span></a>
       {% if show_baby_menu %}<a href="{% url 'baby:current' %}" data-title="Bebé"{% if ns == "baby" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="baby" %}<span>Bebé</span></a>{% endif %}
       <a href="{% url 'chores:list' %}" data-title="Por hacer"{% if ns == "chores" %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="tasks" %}<span>Por hacer</span></a>
@@ -98,7 +100,7 @@
     </nav>
     {% endif %}
     <script src="{% static 'js/htmx.min.js' %}" defer></script>
-    <script src="{% static 'js/app.js' %}?v=58" defer></script>
+    <script src="{% static 'js/app.js' %}?v=63" defer></script>
   </body>
   {% endwith %}
 </html>

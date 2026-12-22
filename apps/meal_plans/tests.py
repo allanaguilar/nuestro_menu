@@ -168,7 +168,7 @@ class MealPlanTests(TestCase):
                 "tambien": f"{tuesday.isoformat()}|{wednesday_entry.recipe_id}",
             },
         )
-        self.assertRedirects(response, f"/menu/{self.week.isoformat()}/")
+        self.assertRedirects(response, "/inicio/")
         self.assertEqual(plan.entries.get(day=self.week).recipe_id, replacement.pk)
         self.assertEqual(plan.entries.get(day=tuesday).recipe_id, wednesday_entry.recipe_id)
         self.assertEqual(plan.entries.get(day=wednesday).recipe_id, wednesday_entry.recipe_id)
@@ -182,7 +182,7 @@ class MealPlanTests(TestCase):
             category=Recipe.Category.OTROS,
             is_meal=False,
         )
-        response = self.client.get(f"/menu/{self.week.isoformat()}/")
+        response = self.client.get("/inicio/")
         self.assertNotContains(response, note.name)
         with self.assertRaises(Exception):
             change_entry(self.household, self.week, self.week, note)
@@ -223,7 +223,7 @@ class MealPlanTests(TestCase):
         self.client.login(username="allan", password="clave-segura-1")
         plan = generate_week_menu(self.household, self.week, self.allan, seed=1)
         entry = plan.entries.select_related("recipe").order_by("day").first()
-        response = self.client.get(f"/menu/{self.week.isoformat()}/")
+        response = self.client.get("/inicio/")
         self.assertContains(response, 'id="confirmar-aprobar"')
         self.assertContains(response, "<dialog")
         self.assertNotContains(response, 'id="confirmar-aprobar" hidden')
@@ -242,27 +242,31 @@ class MealPlanTests(TestCase):
         recipe.steps = "Dorar la carne."
         recipe.prep_time_minutes = 40
         recipe.save()
-        response = self.client.get(f"/menu/{self.week.isoformat()}/")
+        response = self.client.get("/inicio/")
         self.assertContains(response, "day-open")
-        self.assertContains(response, "600 g de carne")
-        self.assertContains(response, "Añadir a la compra")
-        self.assertContains(response, "Dorar la carne.")
-        self.assertContains(response, "40 min")
-        self.assertContains(response, 'aria-label="Editar ')
-        self.assertContains(response, "Marcar favorita")
-        self.assertNotContains(response, "Editar en el recetario")
-        self.assertNotContains(response, "Cambiar el plato de este día")
+        self.assertContains(response, f'href="/recetas/{recipe.pk}/?next=')
+        self.assertNotContains(response, "600 g de carne")
+        self.assertNotContains(response, 'id="receta-hoy"')
+        detail = self.client.get(f"/recetas/{recipe.pk}/?next=/inicio/")
+        self.assertContains(detail, "600 g de carne")
+        self.assertContains(detail, "Añadir a la compra")
+        self.assertContains(detail, "Dorar la carne.")
+        self.assertContains(detail, "40 min")
+        self.assertContains(detail, 'aria-label="Editar ')
+        self.assertContains(detail, "Marcar favorita")
+        self.assertContains(detail, 'href="/inicio/"')
+        self.assertContains(detail, 'class="header-back"')
+        self.assertContains(detail, "Volver")
+        self.assertNotContains(detail, 'class="recipe-back"')
+        self.assertNotContains(detail, "Editar en el recetario")
+        self.assertNotContains(detail, "Cambiar el plato de este día")
         home = self.client.get("/inicio/")
         self.assertContains(home, "day-open")
-        self.assertContains(home, "600 g de carne")
-        self.assertContains(home, "Añadir a la compra")
-        self.assertContains(home, 'class="sr-only"')
+        self.assertContains(home, 'class="hero-open"')
+        self.assertContains(home, "Ver receta de")
+        self.assertNotContains(home, 'id="receta-hoy"')
         self.assertContains(home, "Plato del")
-        self.assertContains(home, 'class="home-day-choice"')
-        self.assertNotContains(home, "<h3>")
-        self.assertNotContains(home, "Marcar favorita")
-        self.assertNotContains(home, "/editar/")
-        self.assertNotContains(home, "Editar en el recetario")
+        self.assertNotContains(home, "Comidas")
         other = (
             Recipe.objects.filter(household=self.household, is_active=True, is_meal=True)
             .exclude(pk=recipe.pk)
@@ -301,6 +305,7 @@ class MealPlanTests(TestCase):
         self.assertEqual(payload["days"][0]["source"], "elegido a mano")
         self.assertIn("200 g de arroz", payload["days"][0]["detail"])
         self.assertIn("<h3>", payload["days"][0]["detail"])
+        self.assertIn("Marcar favorita", payload["days"][0]["detail"])
         plan.refresh_from_db()
         self.assertEqual(plan.status, MealPlan.Status.DRAFT)
         entry.refresh_from_db()
@@ -310,7 +315,7 @@ class MealPlanTests(TestCase):
             {"recipe": str(entry.recipe_id), "next": "/inicio/"},
             HTTP_X_INSTANT="1",
         )
-        self.assertNotIn("<h3>", home.json()["days"][0]["detail"])
+        self.assertIn("<h3>", home.json()["days"][0]["detail"])
         invalid = self.client.post(
             f"/menu/{self.week.isoformat()}/dia/{entry.day.isoformat()}/cambiar/",
             {"recipe": "no-es-un-plato"},

@@ -4,11 +4,20 @@
 <section class="hero">
   <div>
     <p class="eyebrow">Hoy · {{ today|date:"l j M" }}</p>
-    <h1>{% if today_item.entry %}{{ today_item.entry.recipe.name }}{% else %}Sin plato hoy{% endif %}</h1>
-    {% if plan %}
-      <span class="status status-{{ plan.status }}">{% if plan.status == 'approved' %}Aprobado{% else %}Borrador{% endif %}</span>
+    {% if today_entry %}
+    <h1>
+      <a class="hero-open" href="{% url 'recipes:detail' today_entry.recipe.pk %}?next={{ request.get_full_path|urlencode }}" data-day="{{ today|date:'Y-m-d' }}" data-next="{{ request.get_full_path }}" aria-label="Ver receta de {{ today_entry.recipe.name }}">
+        <span class="hero-open-name">{{ today_entry.recipe.name }}</span>
+        <span class="day-chevron" aria-hidden="true">{% include "includes/icon.html" with name="chevron" %}</span>
+      </a>
+    </h1>
     {% else %}
-      <span class="status status-draft">Sin menú</span>
+    <h1>Sin plato hoy</h1>
+    {% endif %}
+    {% if today_plan %}
+      <span class="status{% if week_start == current_week %} week-status{% endif %} status-{{ today_plan.status }}">{% if today_plan.status == 'approved' %}Aprobado{% else %}Borrador{% endif %}</span>
+    {% else %}
+      <span class="status{% if week_start == current_week %} week-status{% endif %} status-draft">Sin menú</span>
     {% endif %}
   </div>
 </section>
@@ -36,56 +45,101 @@
 </div>
 {% endif %}
 
-<div class="section-head">
-  <h2>Esta semana</h2>
-  <a href="{% url 'meal_plans:week' week_start=week_start|date:'Y-m-d' %}">Abrir el menú</a>
-</div>
-
-<div class="day-list">
-  {% for item in entries %}
-  <article class="day-rail{% if item.is_today %} is-today{% endif %}">
-    {% if item.entry %}
-    <button type="button" class="day-open day-rail-hit" aria-expanded="false" aria-controls="receta-{{ item.date|date:'Y-m-d' }}">
-      <span class="day-rail-when">
-        <span class="day-rail-short">{{ item.short }}</span>
-        <time datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"j M" }}</time>
-      </span>
-      <span class="day-rail-body">
-        <span class="dish">{{ item.entry.recipe.name }}</span>
-        <span class="tag">{{ item.entry.recipe.get_category_display }}</span>
-      </span>
-      <span class="day-chevron" aria-hidden="true">{% include "includes/icon.html" with name="chevron" %}</span>
-    </button>
-    <section id="receta-{{ item.date|date:'Y-m-d' }}" class="day-recipe" hidden>
-      <form class="day-rail-pick" method="post" hx-boost="false" action="{% url 'meal_plans:change' week_start=week_start|date:'Y-m-d' day=item.date|date:'Y-m-d' %}">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{% url 'core:dashboard' %}">
-        <div class="home-day-choice">
-          <label class="sr-only" for="{{ item.form.recipe.id_for_label }}">Plato del {{ item.label }}</label>
-          {{ item.form.recipe }}
-        </div>
-      </form>
-      {% include "includes/day_detail.html" with recipe=item.entry.recipe %}
-    </section>
-    {% else %}
-    <div class="day-rail-when">
-      <h2 class="day-rail-short"><abbr title="{{ item.label }}">{{ item.short }}</abbr></h2>
-      <time datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"j M" }}</time>
-    </div>
-    <div class="day-rail-body">
-      <p class="dish dish-empty">Sin plato todavía</p>
-    </div>
+<div class="page-head page-head-stack">
+  <div>
+    {% if week_start != current_week %}
+      {% if plan %}
+        <span class="status week-status status-{{ plan.status }}">{% if plan.status == 'approved' %}Aprobado{% else %}Borrador{% endif %}</span>
+      {% else %}
+        <span class="status week-status status-draft">Sin menú</span>
+      {% endif %}
     {% endif %}
-  </article>
-  {% endfor %}
+    <p class="week-title">Semana del {{ week_start|date:"j M Y" }}</p>
+  </div>
+  <nav class="week-nav" aria-label="Semana">
+    <a class="button button-secondary" href="{% url 'core:dashboard' %}?semana={{ prev_week|date:'Y-m-d' }}">Anterior</a>
+    <a class="button button-secondary" href="{% url 'core:dashboard' %}">Hoy</a>
+    <a class="button button-secondary" href="{% url 'core:dashboard' %}?semana={{ next_week|date:'Y-m-d' }}">Siguiente</a>
+  </nav>
 </div>
 
-{% if not plan or plan.status != 'approved' %}
 <div class="toolbar action-row">
+  {% if plan and plan.status == 'approved' %}
+  <button type="button" class="button" data-open-dialog="confirmar-regenerar" aria-haspopup="dialog">Regenerar</button>
+  {% else %}
   <form method="post" action="{% url 'meal_plans:generate' week_start=week_start|date:'Y-m-d' %}">
     {% csrf_token %}
     <button class="button" type="submit">Generar menú</button>
   </form>
+  {% endif %}
+  {% if plan and plan.entries.count == 7 and plan.status != 'approved' %}
+  <button type="button" class="button button-accent" data-open-dialog="confirmar-aprobar" aria-haspopup="dialog">Aprobar</button>
+  {% endif %}
 </div>
+{% if plan and plan.status == 'approved' %}
+<dialog class="photo-modal" id="confirmar-regenerar" aria-labelledby="confirmar-regenerar-titulo">
+  <div class="photo-modal-card">
+    <h2 id="confirmar-regenerar-titulo">Regenerar el menú</h2>
+    <p>El menú aprobado se sustituirá por un borrador. ¿Continuar?</p>
+    <form class="photo-modal-actions" method="post" action="{% url 'meal_plans:generate' week_start=week_start|date:'Y-m-d' %}">
+      {% csrf_token %}
+      <input type="hidden" name="confirm_replace" value="1">
+      <button type="button" class="button button-ghost" data-close-dialog>Cancelar</button>
+      <button class="button" type="submit">Regenerar</button>
+    </form>
+  </div>
+</dialog>
 {% endif %}
+{% if plan and plan.entries.count == 7 and plan.status != 'approved' %}
+<dialog class="photo-modal" id="confirmar-aprobar" aria-labelledby="confirmar-aprobar-titulo">
+  <div class="photo-modal-card">
+    <h2 id="confirmar-aprobar-titulo">Aprobar el menú</h2>
+    <p>¿Aprobar este menú para el historial?</p>
+    <form class="photo-modal-actions" method="post" action="{% url 'meal_plans:approve' week_start=week_start|date:'Y-m-d' %}">
+      {% csrf_token %}
+      <button type="button" class="button button-ghost" data-close-dialog>Cancelar</button>
+      <button class="button button-accent" type="submit">Aprobar</button>
+    </form>
+  </div>
+</dialog>
+{% endif %}
+
+<div class="day-list">
+  {% for item in entries %}
+  <article class="day-rail{% if item.is_today %} is-today{% endif %}">
+    <div class="day-rail-when">
+      {% if item.entry %}
+      <a class="day-open" href="{% url 'recipes:detail' item.entry.recipe.pk %}?next={{ request.get_full_path|urlencode }}" data-next="{{ request.get_full_path }}" aria-label="Ver receta del {{ item.label }}">
+        <h2 class="day-rail-short"><abbr title="{{ item.label }}">{{ item.short }}</abbr></h2>
+        <time datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"j M" }}</time>
+        <span class="day-chevron" aria-hidden="true">{% include "includes/icon.html" with name="chevron" %}</span>
+      </a>
+      {% else %}
+      <h2 class="day-rail-short"><abbr title="{{ item.label }}">{{ item.short }}</abbr></h2>
+      <time datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"j M" }}</time>
+      {% endif %}
+    </div>
+    <div class="day-rail-body">
+      {% if plan %}
+      <form class="day-rail-pick" method="post" hx-boost="false" action="{% url 'meal_plans:change' week_start=week_start|date:'Y-m-d' day=item.date|date:'Y-m-d' %}">
+        {% csrf_token %}
+        <label class="sr-only" for="id_recipe_{{ item.date|date:'Y-m-d' }}">Plato del {{ item.label }}</label>
+        {{ item.form.recipe }}
+        <p class="tag"{% if not item.entry %} hidden{% endif %}>{% if item.entry %}{{ item.entry.recipe.get_category_display }} · {% if item.entry.selection_source == 'manual' %}elegido a mano{% else %}propuesto{% endif %}{% endif %}</p>
+        <div class="icon-row">
+          <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
+          {% if item.entry %}
+          <button class="icon-btn" type="submit" formaction="{% url 'meal_plans:alternative' week_start=week_start|date:'Y-m-d' day=item.date|date:'Y-m-d' %}" aria-label="Proponer alternativa el {{ item.label }}">
+            {% include "includes/icon.html" with name="refresh" %}
+          </button>
+          {% endif %}
+        </div>
+      </form>
+      {% else %}
+      <p class="dish dish-empty">Todavía no hay plato</p>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
 {% endblock %}

@@ -7,7 +7,7 @@
 <ul class="history-list">
   {% for plan in plans %}
   <li class="panel">
-    <a href="{% url 'meal_plans:week' week_start=plan.week_start|date:'Y-m-d' %}">
+    <a href="{% url 'core:dashboard' %}?semana={{ plan.week_start|date:'Y-m-d' }}">
       Semana del {{ plan.week_start|date:"j M Y" }}
     </a>
     <span class="status status-{{ plan.status }}">{% if plan.status == 'approved' %}Aprobado{% else %}Borrador{% endif %}</span>

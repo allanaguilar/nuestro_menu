@@ -13,7 +13,7 @@
   {% endif %}
   <form method="post" action="{% url 'recipes:favorite' recipe.pk %}">
     {% csrf_token %}
-    <input type="hidden" name="next" value="{{ request.path }}">
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <button class="icon-btn" type="submit" aria-label="{% if recipe.pk in favorite_ids %}Quitar favorita{% else %}Marcar favorita{% endif %}">
       {% if recipe.pk in favorite_ids %}
         {% include "includes/icon.html" with name="heart-fill" %}

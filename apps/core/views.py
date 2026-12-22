@@ -4,7 +4,9 @@ from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import connection
 from django.http import FileResponse, JsonResponse
+from django.http import Http404
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
@@ -16,11 +18,10 @@ from apps.core.house_chat import house_messages, message_payload, speak
 from apps.core.mixins import HouseholdRequiredMixin
 from apps.core.summary import summary_for
 from apps.recipes.ai import RecipeReadError
-from apps.core.week import monday_of, weekday_label, weekday_short
+from apps.core.week import monday_of, weekday_label, weekday_short, week_dates
 from apps.households.selectors import get_user_membership
 from apps.meal_plans.forms import ChangeDishForm
 from apps.meal_plans.selectors import get_plan_for_week
-from apps.preferences.selectors import preference_map
 from apps.recipes.selectors import list_active_recipes, recipe_count
 
 
@@ -72,62 +73,90 @@ class HomeView(LoginRequiredMixin, View):
 class DashboardView(HouseholdRequiredMixin, TemplateView):
     template_name = "core/dashboard.html"
 
+    def get_week_start(self):
+        raw = self.request.GET.get("semana")
+        if not raw:
+            return monday_of(timezone.localdate())
+        try:
+            from datetime import datetime
+
+            return monday_of(datetime.strptime(raw, "%Y-%m-%d").date())
+        except ValueError as exc:
+            raise Http404("Semana no válida.") from exc
+
     def get_context_data(self, **kwargs):
+        from datetime import timedelta
+
         context = super().get_context_data(**kwargs)
         today = timezone.localdate()
-        week_start = monday_of(today)
+        current_week = monday_of(today)
+        week_start = self.get_week_start()
         plan = get_plan_for_week(self.request.household, week_start)
-        entries = []
+        today_plan = plan if week_start == current_week else get_plan_for_week(
+            self.request.household, current_week
+        )
         entry_map = {}
         if plan:
-            entry_map = {item.day: item for item in plan.entries.select_related("recipe").all()}
-        for day in range(7):
-            from datetime import timedelta
-
-            current = week_start + timedelta(days=day)
-            entry = entry_map.get(current)
-            form = None
+            entry_map = {item.day: item for item in plan.entries.select_related("recipe")}
+        entries = []
+        for day in week_dates(week_start):
+            entry = entry_map.get(day)
+            form = ChangeDishForm(
+                household=self.request.household,
+                current=entry.recipe_id if entry else None,
+                auto_id=f"id_%s_{day.isoformat()}",
+            )
+            form.fields["recipe"].widget.attrs["data-day"] = day.isoformat()
             if entry:
-                form = ChangeDishForm(
-                    household=self.request.household,
-                    current=entry.recipe_id,
-                    auto_id=f"id_%s_{current.isoformat()}",
+                source = (
+                    "elegido a mano"
+                    if entry.selection_source == "manual"
+                    else "propuesto"
                 )
-                form.fields["recipe"].widget.attrs["data-day"] = current.isoformat()
                 form.fields["recipe"].widget.attrs["data-current"] = str(entry.recipe_id)
+                form.fields["recipe"].widget.attrs["data-source"] = source
             entries.append(
                 {
-                    "date": current,
-                    "label": weekday_label(current),
-                    "short": weekday_short(current),
-                    "is_today": current == today,
+                    "date": day,
+                    "label": weekday_label(day),
+                    "short": weekday_short(day),
+                    "is_today": day == today,
                     "entry": entry,
                     "form": form,
                 }
             )
+        today_entry = None
+        if today_plan:
+            today_entry = today_plan.entries.filter(day=today).select_related("recipe").first()
         baby = baby_meals_on(self.request.household, today)
-        recipe_ids = [item["entry"].recipe_id for item in entries if item["entry"]]
-        prefs = preference_map(self.request.user, recipe_ids)
-        today_item = next(item for item in entries if item["is_today"])
         context.update(
             {
                 "today": today,
-                "today_item": today_item,
+                "today_entry": today_entry,
+                "today_plan": today_plan,
                 "week_start": week_start,
+                "prev_week": week_start - timedelta(days=7),
+                "next_week": week_start + timedelta(days=7),
+                "current_week": current_week,
                 "plan": plan,
                 "entries": entries,
                 "recipe_total": recipe_count(self.request.household),
                 "active_recipes": list_active_recipes(self.request.household).count(),
+                "recipe_count": list_active_recipes(self.request.household).count(),
                 "baby_lunch": baby.get("comida"),
                 "baby_snack": baby.get("merienda"),
                 "shopping_pending": pending_count(self.request.household),
                 "chore_pending": open_chores(self.request.household, today)["pending"],
-                "favorite_ids": {
-                    recipe_id for recipe_id, pref in prefs.items() if pref.is_favorite
-                },
             }
         )
         return context
+
+
+def home_for_week(week_start):
+    url = reverse("core:dashboard")
+    if week_start != monday_of(timezone.localdate()):
+        return f"{url}?semana={week_start.isoformat()}"
+    return url
 
 
 class OfflineView(TemplateView):

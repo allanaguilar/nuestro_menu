@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ recipe.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ recipe.name }}</h1>
+  <p class="tag">{{ recipe.meta_line }}</p>
+</div>
+<section class="panel recipe-sheet day-recipe">
+  {% include "includes/recipe_body.html" with recipe=recipe offer_shopping=True %}
+  {% include "includes/day_recipe_actions.html" with recipe=recipe %}
+</section>
+{% endblock %}

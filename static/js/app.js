@@ -260,20 +260,6 @@
         if (toggle) toggle.setAttribute("aria-expanded", "false");
       });
     }
-    const day = event.target.closest(".day-open, .recipe-preview");
-    if (day) {
-      const panel = document.getElementById(day.getAttribute("aria-controls"));
-      if (!panel) return;
-      const open = panel.hidden;
-      panel.hidden = !open;
-      day.setAttribute("aria-expanded", open ? "true" : "false");
-      if (open) {
-        window.requestAnimationFrame(function () {
-          panel.scrollIntoView({ block: "nearest" });
-        });
-      }
-      return;
-    }
     const toggle = event.target.closest(".nav-toggle");
     if (!toggle) return;
     const nav = document.getElementById("menu-principal");
@@ -317,7 +303,7 @@
   }
 
   function planBadge() {
-    return document.querySelector(".status");
+    return document.querySelector(".week-status") || document.querySelector(".status");
   }
 
   function markDraftOptimistic() {
@@ -325,7 +311,7 @@
     if (!badge || badge.dataset.instantPrev) return;
     if (!badge.classList.contains("status-approved")) return;
     badge.dataset.instantPrev = badge.className + "\n" + badge.textContent;
-    badge.className = "status status-draft";
+    badge.className = "status week-status status-draft";
     badge.textContent = "Borrador";
   }
 
@@ -343,10 +329,10 @@
     if (!badge) return;
     delete badge.dataset.instantPrev;
     if (status === "draft") {
-      badge.className = "status status-draft";
+      badge.className = "status week-status status-draft";
       badge.textContent = "Borrador";
     } else if (status === "approved") {
-      badge.className = "status status-approved";
+      badge.className = "status week-status status-approved";
       badge.textContent = "Aprobado";
     }
   }
@@ -383,19 +369,30 @@
     });
   }
 
+  function recipeHref(recipeId, next) {
+    const url = "/recetas/" + recipeId + "/";
+    return next ? url + "?next=" + encodeURIComponent(next) : url;
+  }
+
   function applyDishDay(day) {
-    const section = document.getElementById("receta-" + day.day);
-    if (!section) return;
-    const rail = section.closest(".day-rail");
-    const select = rail && rail.querySelector("select.dish-select");
+    const select = document.querySelector('select.dish-select[data-day="' + day.day + '"]');
     if (select) {
       select.value = String(day.recipe_id);
       select.dataset.current = String(day.recipe_id);
       select.dataset.source = day.source || "propuesto";
       paintDishName(select);
+      const rail = select.closest(".day-rail");
+      const open = rail && rail.querySelector("a.day-open");
+      if (open && day.recipe_id) open.href = recipeHref(day.recipe_id, open.dataset.next || "");
     }
-    const detail = section.querySelector(".day-detail");
-    if (detail && day.detail) detail.outerHTML = day.detail;
+    const hero = document.querySelector("a.hero-open");
+    if (!hero || hero.dataset.day !== day.day) return;
+    const name = hero.querySelector(".hero-open-name");
+    if (name && day.name) name.textContent = day.name;
+    if (day.recipe_id) {
+      hero.href = recipeHref(day.recipe_id, hero.dataset.next || "");
+      if (day.name) hero.setAttribute("aria-label", "Ver receta de " + day.name);
+    }
   }
 
   function submitChoreToggle(form) {
