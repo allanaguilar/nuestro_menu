@@ -207,6 +207,26 @@ h1, h2 { font-weight: 700; letter-spacing: -0.02em; }
 a.day-open .day-chevron { transform: rotate(-90deg); }
 .recipe-sheet { text-align: left; }
 .recipe-sheet.day-recipe { border-top: 0; padding: 1rem 1.05rem 1.1rem; }
+.serving-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.35rem;
+}
+.serving-label { font-weight: 700; color: var(--olive-dark); }
+.serving-controls { display: flex; align-items: center; gap: 0.45rem; }
+.serving-count {
+  min-width: 1.6rem;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+.icon-btn.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+  box-shadow: none;
+}
 main > h1, main > h1 + .lede, .prose > h1:first-of-type, .prose > h1:first-of-type + p {
   text-align: center;
 }

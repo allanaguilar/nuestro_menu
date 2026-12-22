@@ -1,8 +1,26 @@
 {% if recipe.ingredient_lines or recipe.step_lines %}
   {% if recipe.ingredient_lines %}
+  {% if offer_servings %}
+  <div class="serving-stepper">
+    <span class="serving-label">Raciones</span>
+    <div class="serving-controls">
+      {% if can_decrease_servings %}
+      <a class="icon-btn" href="{% url 'recipes:detail' recipe.pk %}?{% if next_query %}next={{ next_query|urlencode }}&amp;{% endif %}raciones={{ view_servings|add:'-1' }}" aria-label="Menos raciones">−</a>
+      {% else %}
+      <span class="icon-btn is-disabled" aria-hidden="true">−</span>
+      {% endif %}
+      <span class="serving-count" aria-live="polite">{{ view_servings }}</span>
+      {% if can_increase_servings %}
+      <a class="icon-btn" href="{% url 'recipes:detail' recipe.pk %}?{% if next_query %}next={{ next_query|urlencode }}&amp;{% endif %}raciones={{ view_servings|add:'1' }}" aria-label="Más raciones">+</a>
+      {% else %}
+      <span class="icon-btn is-disabled" aria-hidden="true">+</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
   <h4>Ingredientes</h4>
   <ul>
-    {% for line in recipe.ingredient_lines %}
+    {% for line in ingredient_lines|default:recipe.ingredient_lines %}
     <li>{{ line }}</li>
     {% endfor %}
   </ul>

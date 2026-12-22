@@ -68,7 +68,7 @@ def reorder_shopping_items(household, ordered_ids):
             ShoppingItem.objects.filter(pk=item.pk).update(position=index, updated_at=now)
 
 
-def add_recipe_ingredients(household, recipe, user=None):
+def add_recipe_ingredients(household, recipe, user=None, lines=None):
     existing = set(
         ShoppingItem.objects.filter(household=household).values_list(
             "normalized_name", flat=True
@@ -77,7 +77,7 @@ def add_recipe_ingredients(household, recipe, user=None):
     added = 0
     skipped = 0
     position = following_position(household)
-    for line in recipe.ingredient_lines:
+    for line in recipe.ingredient_lines if lines is None else lines:
         cleaned = " ".join(line.split())[:120].strip()
         if not cleaned:
             continue

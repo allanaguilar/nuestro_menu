@@ -3,10 +3,10 @@
 {% block content %}
 <div class="page-head">
   <h1>{{ recipe.name }}</h1>
-  <p class="tag">{{ recipe.meta_line }}</p>
+  <p class="tag">{{ recipe_meta }}</p>
 </div>
 <section class="panel recipe-sheet day-recipe">
-  {% include "includes/recipe_body.html" with recipe=recipe offer_shopping=True %}
+  {% include "includes/recipe_body.html" with recipe=recipe offer_shopping=True offer_servings=True ingredient_lines=ingredient_lines %}
   {% include "includes/day_recipe_actions.html" with recipe=recipe %}
 </section>
 {% endblock %}

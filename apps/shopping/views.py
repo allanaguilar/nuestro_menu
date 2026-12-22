@@ -13,6 +13,7 @@ from apps.core.mixins import HouseholdRequiredMixin, get_owned_or_404
 from apps.shopping.forms import AddShoppingItemForm
 from apps.shopping.models import ShoppingItem, ShoppingPushSubscription, product_key
 from apps.shopping.push import added_notice, cleared_notice, notify_others
+from apps.recipes.scaling import scaled_ingredient_lines, viewed_servings
 from apps.recipes.selectors import recipes_for_household
 from apps.shopping.selectors import person_label, shopping_page, touch_presence
 from apps.shopping.services import (
@@ -143,7 +144,13 @@ class AddRecipeIngredientsView(HouseholdRequiredMixin, View):
         if not recipe.ingredient_lines:
             messages.error(request, "Esta receta no tiene ingredientes.")
             return redirect(same_site_next(request))
-        added, skipped = add_recipe_ingredients(request.household, recipe, request.user)
+        servings = viewed_servings(recipe, request.POST.get("raciones"))
+        added, skipped = add_recipe_ingredients(
+            request.household,
+            recipe,
+            request.user,
+            lines=scaled_ingredient_lines(recipe, servings),
+        )
         if added:
             notify_others(
                 request.household,

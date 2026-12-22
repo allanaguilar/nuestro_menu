@@ -266,6 +266,18 @@ class ShoppingListTests(TestCase):
         self.assertEqual(again.status_code, 302)
         self.assertEqual(again.url, "/menu/")
         self.assertEqual(ShoppingItem.objects.filter(household=self.household).count(), 3)
+        scaled = self.client.post(
+            f"/lista/desde-receta/{recipe.pk}/",
+            {"next": "/inicio/", "raciones": "4"},
+        )
+        self.assertEqual(scaled.status_code, 302)
+        scaled_names = set(
+            ShoppingItem.objects.filter(household=self.household).values_list("name", flat=True)
+        )
+        self.assertIn("400 g de lentejas", scaled_names)
+        self.assertIn("2 cebollas", scaled_names)
+        recipe.refresh_from_db()
+        self.assertEqual(recipe.ingredients, "200 g de lentejas\n1 cebolla\n\n1 cebolla")
         empty = Recipe.objects.create(household=self.household, name="Sin lista", ingredients="")
         missing = self.client.post(f"/lista/desde-receta/{empty.pk}/", {"next": "https://otro"})
         self.assertRedirects(missing, "/lista/")

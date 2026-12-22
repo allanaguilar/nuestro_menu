@@ -1,8 +1,8 @@
-const CACHE_NAME = "nuestro-menu-static-v114";
+const CACHE_NAME = "nuestro-menu-static-v115";
 const LIST_CACHE = "nuestro-menu-lista";
 const STATIC_ASSETS = [
   "/static/css/app.css",
-  "/static/css/app.css?v=92",
+  "/static/css/app.css?v=93",
   "/static/vendor/fontawesome/css/fontawesome.min.css",
   "/static/vendor/fontawesome/css/solid.min.css",
   "/static/vendor/fontawesome/css/regular.min.css",

@@ -10,6 +10,13 @@ from apps.preferences.selectors import preference_map
 from apps.preferences.services import toggle_favorite
 from apps.recipes.ai import RecipeReadError, interpret_recipe
 from apps.recipes.forms import RecipeForm, RecipeImportForm
+from apps.recipes.scaling import (
+    MAX_SERVINGS,
+    MIN_SERVINGS,
+    scaled_ingredient_lines,
+    viewed_meta,
+    viewed_servings,
+)
 from apps.recipes.selectors import recipes_for_household, search_recipes
 from apps.recipes.services import (
     RecipeDeleteError,
@@ -66,6 +73,13 @@ class RecipeDetailView(HouseholdRequiredMixin, DetailView):
         pref = prefs.get(self.object.pk)
         context["favorite_ids"] = {self.object.pk} if pref and pref.is_favorite else set()
         context["back_url"] = _recipe_back_url(self.request)
+        servings = viewed_servings(self.object, self.request.GET.get("raciones"))
+        context["view_servings"] = servings
+        context["recipe_meta"] = viewed_meta(self.object, servings)
+        context["ingredient_lines"] = scaled_ingredient_lines(self.object, servings)
+        context["can_decrease_servings"] = servings > MIN_SERVINGS
+        context["can_increase_servings"] = servings < MAX_SERVINGS
+        context["next_query"] = self.request.GET.get("next") or ""
         return context
 
 

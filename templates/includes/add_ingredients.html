@@ -1,5 +1,6 @@
 <form class="day-ingredients" method="post" action="{% url 'shopping:from_recipe' recipe.pk %}">
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  {% if view_servings %}<input type="hidden" name="raciones" value="{{ view_servings }}">{% endif %}
   <button class="button" type="submit">Añadir a la compra</button>
 </form>

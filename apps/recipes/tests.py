@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from apps.households.services import create_household_for_user
 from apps.meal_plans.models import MealPlan, MealPlanEntry
 from apps.recipes.models import Recipe
+from apps.recipes.scaling import scale_ingredient_line
 from apps.recipes.services import guess_recipe_category, import_recipes_from_text
 from apps.recipes.utils import normalize_recipe_name
 
@@ -53,8 +54,35 @@ class RecipeTests(TestCase):
         self.assertContains(detail, "Volver")
         self.assertContains(detail, 'href="/recetas/"')
         self.assertNotContains(detail, 'class="recipe-back"')
+        self.assertContains(detail, "Raciones")
+        self.assertContains(detail, 'aria-label="Más raciones"')
+        scaled = self.client.get(f"/recetas/{self.recipe.pk}/?next=/recetas/&raciones=4")
+        self.assertContains(scaled, "400 g de lentejas")
+        self.assertContains(scaled, "2 cebollas")
+        self.assertNotContains(scaled, "200 g de lentejas")
+        self.recipe.refresh_from_db()
+        self.assertIsNone(self.recipe.servings)
+        self.assertEqual(self.recipe.ingredients, "200 g de lentejas\n1 cebolla")
         foreign = self.client.get(f"/recetas/{self.foreign.pk}/")
         self.assertEqual(foreign.status_code, 404)
+
+    def test_ingredient_quantities_follow_the_servings(self):
+        self.assertEqual(scale_ingredient_line("1/2 pimiento rojo", 2, 4), "1 pimiento rojo")
+        self.assertEqual(scale_ingredient_line("1/2 pimiento rojo", 2, 1), "1/4 pimiento rojo")
+        self.assertEqual(scale_ingredient_line("1 kg de pollo troceado", 2, 4), "2 kg de pollo troceado")
+        self.assertEqual(scale_ingredient_line("6 dientes de ajo", 2, 1), "3 dientes de ajo")
+        self.assertEqual(scale_ingredient_line("2 dientes de ajo", 2, 1), "1 diente de ajo")
+        self.assertEqual(scale_ingredient_line("3 huevos", 2, 1), "1 1/2 huevos")
+        self.assertEqual(scale_ingredient_line("Sal al gusto", 2, 4), "Sal al gusto")
+        self.assertEqual(scale_ingredient_line("Una pizca de sal", 2, 4), "Una pizca de sal")
+        self.assertEqual(scale_ingredient_line("1 taza de harina", 2, 4), "2 tazas de harina")
+        plain = Recipe.objects.create(
+            household=self.household, name="Caldo", category=Recipe.Category.OTROS
+        )
+        self.client.login(username="allan", password="clave-segura-1")
+        page = self.client.get(f"/recetas/{plain.pk}/")
+        self.assertNotContains(page, "2 raciones")
+        self.assertNotContains(page, "Raciones")
 
     def test_normalized_name(self):
         self.assertEqual(normalize_recipe_name("  Lentejas   Estofadas "), "lentejas estofadas")
